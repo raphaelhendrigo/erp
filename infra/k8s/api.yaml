@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: suas-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: suas-api
+  template:
+    metadata:
+      labels:
+        app: suas-api
+    spec:
+      containers:
+        - name: api
+          image: suas-api:latest
+          ports:
+            - containerPort: 3001
+          envFrom:
+            - secretRef:
+                name: suas-api-env
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: suas-api
+spec:
+  selector:
+    app: suas-api
+  ports:
+    - port: 3001
+      targetPort: 3001

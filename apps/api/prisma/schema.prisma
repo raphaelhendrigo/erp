@@ -1,0 +1,500 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  ADMIN
+  GESTOR
+  TECNICO
+  LEITURA
+}
+
+enum UnitType {
+  CRAS
+  CREAS
+  OUTRA
+}
+
+enum Sex {
+  F
+  M
+  OUTRO
+}
+
+enum AttendanceType {
+  ACOLHIDA
+  VISITA
+  ACOMPANHAMENTO
+}
+
+enum BenefitStatus {
+  SOLICITADO
+  EM_ANALISE
+  DEFERIDO
+  INDEFERIDO
+}
+
+enum TicketSeverity {
+  P1
+  P2
+  P3
+  P4
+}
+
+enum TicketStatus {
+  ABERTO
+  EM_ANDAMENTO
+  RESOLVIDO
+  FECHADO
+}
+
+model Tenant {
+  id          String          @id @db.VarChar(64)
+  name        String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  users       User[]
+  units       Unit[]
+  persons     Person[]
+  families    Family[]
+  attendances Attendance[]
+  benefits    Benefit[]
+  shelters    Shelter[]
+  tickets     Ticket[]
+  creasCases  CreasCase[]
+  documents   Document[]
+  auditLogs   AuditLog[]
+
+  @@map("tenants")
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  name        RoleName         @unique
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  module      String
+  action      String
+  description String?
+  roles       RolePermission[]
+
+  @@unique([module, action])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Unit {
+  id        String    @id @default(cuid())
+  tenantId  String
+  name      String
+  type      UnitType
+  city      String
+  state     String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users     User[]
+
+  @@index([tenantId, type])
+  @@map("units")
+}
+
+model User {
+  id               String         @id @default(cuid())
+  tenantId         String
+  unitId           String?
+  name             String
+  email            String         @unique
+  passwordHash     String
+  mfaSecret        String?
+  isActive         Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  lastLoginAt      DateTime?
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  unit             Unit?          @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  roles            UserRole[]
+  refreshTokens    RefreshToken[]
+  passwordResets   PasswordResetToken[]
+  createdPersons   Person[]       @relation("person_created_by")
+  updatedPersons   Person[]       @relation("person_updated_by")
+
+  @@index([tenantId, unitId])
+  @@map("users")
+}
+
+model UserRole {
+  id     String @id @default(cuid())
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model Person {
+  id            String    @id @default(cuid())
+  tenantId      String
+  firstName     String
+  lastName      String
+  cpfEncrypted  String
+  cpfHash       String
+  nisEncrypted  String?
+  nisHash       String?
+  birthDate     DateTime
+  sex           Sex
+  phone         String
+  email         String?
+  addressLine   String
+  city          String
+  state         String
+  zipCode       String
+  anonymizedAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  createdBy     String?
+  updatedBy     String?
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdByUser User?     @relation("person_created_by", fields: [createdBy], references: [id], onDelete: SetNull)
+  updatedByUser User?     @relation("person_updated_by", fields: [updatedBy], references: [id], onDelete: SetNull)
+  families      FamilyMember[]
+  attendances   Attendance[]
+  referrals     Referral[]
+  benefits      Benefit[]
+  documents     Document[]
+  shelters      Shelter[]
+  creasCases    CreasCase[]
+
+  @@unique([tenantId, cpfHash])
+  @@index([tenantId, nisHash])
+  @@index([tenantId, createdAt])
+  @@map("persons")
+}
+
+model Family {
+  id                String         @id @default(cuid())
+  tenantId          String
+  code              String
+  declaredIncome    Decimal        @db.Decimal(12, 2)
+  vulnerabilities   String[]
+  notes             String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  createdBy         String?
+  updatedBy         String?
+  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  members           FamilyMember[]
+  attendances       Attendance[]
+  referrals         Referral[]
+  benefits          Benefit[]
+  creasCases        CreasCase[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, createdAt])
+  @@map("families")
+}
+
+model FamilyMember {
+  id         String   @id @default(cuid())
+  tenantId   String
+  familyId   String
+  personId   String
+  kinship    String
+  isHead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  family     Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  person     Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, personId])
+  @@index([tenantId, familyId])
+  @@map("family_members")
+}
+
+model Attendance {
+  id            String         @id @default(cuid())
+  tenantId      String
+  personId      String?
+  familyId      String?
+  unitId        String
+  technicianId  String
+  type          AttendanceType
+  summary       String
+  occurredAt    DateTime
+  baseLegal     String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  createdBy     String?
+  updatedBy     String?
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  person        Person?        @relation(fields: [personId], references: [id], onDelete: SetNull)
+  family        Family?        @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  referrals     Referral[]
+
+  @@index([tenantId, unitId, occurredAt])
+  @@index([tenantId, technicianId, occurredAt])
+  @@map("attendances")
+}
+
+model Referral {
+  id            String      @id @default(cuid())
+  tenantId      String
+  attendanceId  String?
+  personId      String?
+  familyId      String?
+  description   String
+  destination   String
+  status        String
+  createdAt     DateTime    @default(now())
+  attendance    Attendance? @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  person        Person?     @relation(fields: [personId], references: [id], onDelete: SetNull)
+  family        Family?     @relation(fields: [familyId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@map("referrals")
+}
+
+model CreasCase {
+  id             String       @id @default(cuid())
+  tenantId       String
+  personId       String?
+  familyId       String?
+  nature         String
+  riskLevel      String
+  measures       String
+  status         String
+  openedAt       DateTime
+  closedAt       DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  updates        CaseUpdate[]
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  person         Person?      @relation(fields: [personId], references: [id], onDelete: SetNull)
+  family         Family?      @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  documents      Document[]
+  benefitEvents  BenefitEvent[]
+
+  @@index([tenantId, openedAt])
+  @@map("creas_cases")
+}
+
+model CaseUpdate {
+  id          String    @id @default(cuid())
+  caseId       String
+  note         String
+  nextStep     String?
+  createdAt    DateTime  @default(now())
+  createdBy    String?
+  creasCase    CreasCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId, createdAt])
+  @@map("case_updates")
+}
+
+model Benefit {
+  id            String        @id @default(cuid())
+  tenantId      String
+  personId      String?
+  familyId      String?
+  unitId        String
+  status        BenefitStatus
+  reason        String
+  amount        Decimal       @db.Decimal(12, 2)
+  requestedAt   DateTime
+  decidedAt     DateTime?
+  baseLegal     String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  events        BenefitEvent[]
+  person        Person?       @relation(fields: [personId], references: [id], onDelete: SetNull)
+  family        Family?       @relation(fields: [familyId], references: [id], onDelete: SetNull)
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, unitId, requestedAt])
+  @@map("benefits")
+}
+
+model BenefitEvent {
+  id          String      @id @default(cuid())
+  benefitId   String
+  eventType   String
+  note        String
+  occurredAt  DateTime    @default(now())
+  caseId      String?
+  benefit     Benefit     @relation(fields: [benefitId], references: [id], onDelete: Cascade)
+  case        CreasCase?  @relation(fields: [caseId], references: [id], onDelete: SetNull)
+
+  @@index([benefitId, occurredAt])
+  @@map("benefit_events")
+}
+
+model Shelter {
+  id            String    @id @default(cuid())
+  tenantId      String
+  personId      String
+  institution   String
+  entryDate     DateTime
+  exitDate      DateTime?
+  reason        String
+  situation     String
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  person        Person    @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, entryDate])
+  @@map("shelters")
+}
+
+model Ticket {
+  id                  String          @id @default(cuid())
+  tenantId            String
+  protocol            String
+  category            String
+  severity            TicketSeverity
+  description         String
+  status              TicketStatus    @default(ABERTO)
+  slaResponseMinutes  Int
+  slaResolveMinutes   Int
+  firstResponseAt     DateTime?
+  resolvedAt          DateTime?
+  dueResponseAt       DateTime
+  dueResolveAt        DateTime
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  createdBy           String
+  comments            TicketComment[]
+  attachments         TicketAttachment[]
+  tenant              Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, protocol])
+  @@index([tenantId, status, severity])
+  @@index([tenantId, dueResolveAt])
+  @@map("tickets")
+}
+
+model TicketComment {
+  id         String   @id @default(cuid())
+  ticketId   String
+  comment    String
+  authorId   String
+  createdAt  DateTime @default(now())
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId, createdAt])
+  @@map("ticket_comments")
+}
+
+model TicketAttachment {
+  id          String   @id @default(cuid())
+  ticketId    String
+  filename    String
+  path        String
+  mimeType    String
+  size        Int
+  createdAt   DateTime @default(now())
+  ticket      Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
+  @@map("ticket_attachments")
+}
+
+model Document {
+  id          String    @id @default(cuid())
+  tenantId    String
+  personId    String?
+  caseId      String?
+  filename    String
+  path        String
+  mimeType    String
+  size        Int
+  uploadedBy  String
+  createdAt   DateTime  @default(now())
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  person      Person?   @relation(fields: [personId], references: [id], onDelete: SetNull)
+  creasCase   CreasCase? @relation(fields: [caseId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@map("documents")
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  tenantId       String
+  userId         String?
+  action         String
+  module         String
+  entityId       String?
+  metadata       Json?
+  requestId      String?
+  createdAt      DateTime @default(now())
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, module, createdAt])
+  @@index([tenantId, userId, createdAt])
+  @@map("audit_logs")
+}
+
+model IntegrationLog {
+  id             String   @id @default(cuid())
+  tenantId       String
+  integration    String
+  endpoint       String
+  requestMeta    Json
+  responseMeta   Json?
+  statusCode     Int
+  correlationId  String
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, integration, createdAt])
+  @@index([correlationId])
+  @@map("integration_logs")
+}

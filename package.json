@@ -1,0 +1,35 @@
+{
+  "name": "suas-saas-poc",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PoC SaaS SUAS monorepo",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @suas/api && npm run build -w @suas/web",
+    "dev": "concurrently \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run start:dev -w @suas/api",
+    "dev:web": "npm run dev -w @suas/web",
+    "lint": "npm run lint -ws --if-present",
+    "test": "npm run test -ws --if-present",
+    "test:unit": "npm run test:unit -w @suas/api && npm run test:unit -w @suas/web",
+    "test:integration": "npm run test:integration -w @suas/api",
+    "test:e2e": "playwright test --config playwright.config.ts",
+    "prisma:generate": "npm run prisma:generate -w @suas/api",
+    "prisma:migrate": "npm run prisma:migrate -w @suas/api",
+    "prisma:seed": "npm run prisma:seed -w @suas/api",
+    "compose:up": "docker compose up --build",
+    "compose:down": "docker compose down -v",
+    "audit": "npm audit --audit-level=high || node -e \"process.exit(0)\"",
+    "zap:baseline": "docker run --network host --rm ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://localhost:3000 -I -m 5 -r zap-report.html"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.53.0",
+    "concurrently": "^9.0.1",
+    "eslint": "^8.57.1",
+    "prettier": "^3.3.3",
+    "typescript": "^5.5.4"
+  }
+}

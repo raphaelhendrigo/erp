@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: suas-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: suas-web
+  template:
+    metadata:
+      labels:
+        app: suas-web
+    spec:
+      containers:
+        - name: web
+          image: suas-web:latest
+          ports:
+            - containerPort: 3000
+          env:
+            - name: NEXT_PUBLIC_API_URL
+              value: "http://suas-api:3001/api/v1"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: suas-web
+spec:
+  selector:
+    app: suas-web
+  ports:
+    - port: 3000
+      targetPort: 3000
